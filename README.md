@@ -1,15 +1,23 @@
 # jfet-analyzer
 
-โปรแกรม Python สำหรับ N-channel JFET (Lab 05 · ENG29 2121)
-คำนวณ **Transfer Characteristic** ตามสมการ Shockley และหา **Q-point ของ DC Self-Bias**
-พร้อมตรวจว่าแบบจำลองยังใช้ได้หรือไม่ (Operating Region Check)
+โปรแกรม Python สำหรับวิเคราะห์ **N-channel JFET** ตามแบบจำลอง Shockley (Lab 05 · ENG29 2121)
+คำนวณ **Transfer Characteristic** `ID(VGS)` และหา **Q-point ของ DC Self-Bias**
+พร้อมตรวจว่า JFET อยู่ในบริเวณอิ่มตัวจริงหรือไม่ ก่อนนำผลไปใช้
+
+![Transfer characteristic](outputs/transfer_curve.png)
+
+## Scope
+
+- N-channel JFET หนึ่งตัว, แบบจำลอง Shockley, วิเคราะห์เฉพาะ DC
+- รับค่าจาก CLI แบบระบุหน่วยชัดเจน (mA, kΩ, V) — ภายในโปรแกรมคำนวณเป็น SI ทั้งหมด
+- ไม่รวม: AC analysis, MOSFET/P-JFET, GUI, การ fit ค่าจาก datasheet
 
 ## Requirements
 
 - Python 3.10 ขึ้นไป (พัฒนาบน 3.14.2)
-- matplotlib (ติดตั้งผ่าน `requirements.txt`)
+- matplotlib
 
-> บนเครื่องนี้ไม่มีคำสั่ง `python` ใน PATH ให้ใช้ `py` หรือเรียก `.venv\Scripts\python.exe` ตรง ๆ
+> บนเครื่องที่พัฒนา **ไม่มีคำสั่ง `python` ใน PATH** ให้ใช้ `py` หรือเรียก `.venv\Scripts\python.exe` ตรง ๆ ตามตัวอย่างด้านล่าง
 
 ## Install
 
@@ -21,20 +29,105 @@ py -m venv .venv
 
 ## Run
 
-```powershell
-# Transfer curve (สร้างกราฟที่ outputs/transfer_curve.png)
-.\.venv\Scripts\python.exe src\jfet_model.py --idss 8 --vp -4
+### 1. Transfer Curve ทั้งเส้น (สร้างกราฟ)
 
-# Self-bias Q-point
+```powershell
+.\.venv\Scripts\python.exe src\jfet_model.py --idss 8 --vp -4 --points 41
+```
+
+### 2. Transfer ที่ VGS ค่าเดียว
+
+```powershell
+.\.venv\Scripts\python.exe src\jfet_model.py --idss 8 --vp -4 --vgs -2
+```
+
+```
+   VGS (V)    ID (mA)  status
+    -2.000      2.000  Active
+```
+
+### 3. Self-Bias Q-point
+
+```powershell
 .\.venv\Scripts\python.exe src\self_bias.py --vdd 15 --rd 2 --rs 1 --idss 8 --vp -4
 ```
 
-## Example Output
+```
+Self-bias Q-point (N-channel JFET, Shockley model)
+VDD = 15.000 V   RD = 2.000 kOhm   RS = 1.000 kOhm
+IDSS = 8.000 mA   VP = -4.000 V
+root search: bisection on ID in [0.000, 4.000] mA
 
-> เติมใน Step 5–6 ด้วยผลรันจริง (ห้ามคัดลอกค่าที่คาดไว้)
+IDQ  = 2.000 mA
+VGSQ = -2.000 V
+VDSQ = 9.000 V
 
-## Docs
+Region check : PASS  (VDSQ 9.000 V >= VGSQ - VP 2.000 V)
+Status       : Saturation
+```
 
-- [`docs/ideas.md`](docs/ideas.md) — ไอเดียของนักศึกษา (ก่อนใช้ AI) + AI review
-- [`docs/design.md`](docs/design.md) — Requirements, I/O Contract, Architecture
-- [`docs/validation.md`](docs/validation.md) — ตารางตรวจผลกับสมการ
+### 4. กรณีที่แบบจำลองใช้ไม่ได้ (ต้องขึ้น Warning)
+
+```powershell
+.\.venv\Scripts\python.exe src\self_bias.py --vdd 6 --rd 2 --rs 1 --idss 8 --vp -4
+```
+
+```
+IDQ  = 2.000 mA
+VGSQ = -2.000 V
+VDSQ = 0.000 V
+
+Region check : FAIL  (VDSQ 0.000 V < VGSQ - VP 2.000 V)
+Status       : WARNING: Ohmic Region
+WARNING: Ohmic Region -- these values come from the Shockley saturation model, ...
+```
+
+## Units
+
+| ค่า | หน่วยที่กรอก | หน่วยภายใน (SI) |
+|---|---|---|
+| `--idss` | mA | A |
+| `--vp`, `--vgs`, `--vdd` | V | V |
+| `--rd`, `--rs` | kΩ | Ω |
+
+ค่าที่แสดงบนหน้าจอเป็น **mA และ V** เสมอ — การแปลงหน่วยเกิดที่ขอบโปรแกรมเท่านั้น เพื่อไม่ให้เกิดการคูณ mA กับ Ω ปนกัน
+
+## Model limits
+
+- `VP` ต้องติดลบ (N-channel) — ค่าอื่นถูกปฏิเสธพร้อมข้อความ
+- `VGS ≤ VP` → Cutoff (`ID = 0`), `VGS > 0` → นอกขอบเขตแบบจำลอง
+- ผล Q-point จะถูกทำเครื่องหมาย `WARNING: Ohmic Region` ถ้า `VDS < VGS − VP` — ตัวเลขยังแสดงให้เห็นสาเหตุ แต่ไม่ใช่ Q-point ที่ใช้ได้
+
+## How the Q-point is solved
+
+โปรแกรมไม่ได้แก้สมการกำลังสองแล้วเลือกรากทีหลัง แต่ค้นหากระแสในช่วงที่ฟิสิกส์ยอมรับโดยตรง:
+
+```
+ID ∈ [0, |VP|/RS]        (เทียบเท่า VGS ∈ [VP, 0])
+ID = 0        → VGS = 0   → ID_Shockley = IDSS   (ค่าคงเหลือ > 0)
+ID = |VP|/RS  → VGS = VP  → ID_Shockley = 0      (ค่าคงเหลือ < 0)
+→ ฟังก์ชันลดลงตลอดช่วง จึงมีรากเดียวและเป็นรากที่ใช้ได้เสมอ
+```
+
+## Project structure
+
+```
+jfet-analyzer/
+├── src/
+│   ├── jfet_model.py      # Transfer curve + plot
+│   └── self_bias.py       # Q-point solver + region check
+├── docs/
+│   ├── ideas.md           # ไอเดียก่อนใช้ AI + AI review
+│   ├── design.md          # Requirements, I/O contract, architecture
+│   └── validation.md      # 9 เคส: Expected vs Observed
+├── outputs/
+│   ├── transfer_curve.png
+│   └── transfer_curve_idss10.png
+├── AGENTS.md              # กติกาการแก้โค้ดในโปรเจกต์นี้
+└── requirements.txt
+```
+
+## Verification
+
+ผลตรวจทั้งหมดอยู่ใน [`docs/validation.md`](docs/validation.md) — รันซ้ำได้ด้วยคำสั่งในหัวข้อ 1 ของไฟล์นั้น
+สรุป: 9 เคส PASS (J1–J6, AC-08, AC-09) โดย Expected คำนวณด้วยมือก่อนรันโปรแกรม
