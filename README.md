@@ -107,6 +107,8 @@ WARNING: Ohmic Region -- these values come from the Shockley saturation model, .
 
 เปิด http://127.0.0.1:5000 — กรอก IDSS / VP / VDD / RD / RS แล้วกด **คำนวณ** จะได้ Q-point, เกณฑ์ตรวจบริเวณทำงาน, คำเตือน และกราฟที่มีจุด Q
 
+ช่อง **"ตรวจ VGS เดี่ยว"** (ไม่บังคับ) ใช้ตรวจ Transfer ทีละจุดบนเว็บ — ใส่ `-2` จะได้ `2.000 mA`, ใส่ `1` จะขึ้นข้อความว่าอยู่นอกขอบเขตแบบจำลอง (เทียบเท่าเคส J1–J3 และ J6b ทาง CLI)
+
 หน้าเว็บเรียกฟังก์ชันเดียวกับ CLI ทั้งหมด (`src/jfet_model.py`, `src/self_bias.py`) — ไม่มีสมการอยู่ใน `app.py` หรือ template
 
 ## Tests
@@ -114,6 +116,8 @@ WARNING: Ohmic Region -- these values come from the Shockley saturation model, .
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+ชุดทดสอบมี 8 การทดสอบ HTTP ครอบคลุมฟอร์มโหลดได้, Q-point ปกติ, VDD ต่ำขึ้น warning, VP ติดบวกถูกปฏิเสธ, ช่องว่าง, ข้อความไม่ใช่ตัวเลข, ตรวจ VGS เดี่ยว และ VGS ติดบวก
 
 ## Units
 
@@ -172,4 +176,4 @@ jfet-analyzer/
 ## Verification
 
 ผลตรวจทั้งหมดอยู่ใน [`docs/validation.md`](docs/validation.md) — รันซ้ำได้ด้วยคำสั่งในหัวข้อ 1 ของไฟล์นั้น
-สรุป: 12 เคส PASS (J1–J6, AC-08 … AC-12) โดย Expected คำนวณด้วยมือก่อนรันโปรแกรม
+สรุป: 13 เคส PASS (J1–J6, AC-08 … AC-13) โดย Expected คำนวณด้วยมือก่อนรันโปรแกรม

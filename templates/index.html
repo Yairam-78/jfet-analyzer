@@ -36,6 +36,9 @@
         <label>RS (kΩ)
           <input type="number" step="any" name="rs_kohm" value="{{ form.rs_kohm }}" required>
         </label>
+        <label>ตรวจ VGS เดี่ยว (V) — ไม่บังคับ
+          <input type="number" step="any" name="vgs_check" value="{{ form.vgs_check }}" placeholder="เช่น -2">
+        </label>
       </div>
       <div class="actions">
         <button type="submit">คำนวณ</button>
@@ -97,6 +100,32 @@
       <figcaption>เส้น Shockley (เขียว) ตัดกับเส้น Self-Bias (ม่วง) ที่จุด Q (ส้ม)</figcaption>
     </figure>
   </section>
+
+  {% if vgs_result or vgs_error %}
+  <section class="card">
+    <h2>ตรวจ Transfer ที่ VGS เดี่ยว</h2>
+    {% if vgs_error %}
+    <div class="alert error" role="alert">{{ vgs_error }}</div>
+    {% else %}
+    <div class="values">
+      <div class="value">
+        <span class="label">VGS</span>
+        <span class="number">{{ vgs_result.vgs }}</span>
+        <span class="unit">V</span>
+      </div>
+      <div class="value">
+        <span class="label">ID</span>
+        <span class="number">{{ vgs_result.id_ma }}</span>
+        <span class="unit">mA</span>
+      </div>
+      <div class="value">
+        <span class="label">สถานะ</span>
+        <span class="number">{{ vgs_result.status }}</span>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
 
   <section class="card">
     <h2>ค่าจาก Transfer Curve</h2>

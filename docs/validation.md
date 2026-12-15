@@ -41,6 +41,7 @@
 | **AC-10** กราฟ Q-point | `src\plot_qpoint.py --vdd 15 --rd 2 --rs 1 --idss 8 --vp -4` | จุด Q ที่ `(−2.000 V, 2.000 mA)` และเส้น load line ตัดที่จุดเดียวกัน | `IDQ 2.000 mA`, `VGSQ -2.000 V`, ไฟล์ `outputs/transfer_curve_qpoint.png` ที่มีจุด Q ตรงตำแหน่งนั้น | **PASS** |
 | **AC-11** เว็บ กรณีปกติ | POST ฟอร์ม `8 / -4 / 15 / 2 / 1` | HTTP 200 + `IDQ 2.000 mA` + ป้าย PASS + กราฟ | ตรวจด้วย `tests/test_web.py` และเปิดเบราว์เซอร์: PASS badge, Q-point 2.000/−2.000/9.000, กราฟมีจุด Q | **PASS** |
 | **AC-12** เว็บ อินพุตผิด | POST ฟอร์ม `vp = +4` | HTTP 200 + ข้อความไทย "ต้องติดลบ" + ไม่มีผลลัพธ์ | HTTP 200, ข้อความ "VP ของ N-channel JFET ต้องติดลบ", ไม่มีส่วน Q-point | **PASS** |
+| **AC-13** เว็บตรวจ VGS เดี่ยว | POST ฟอร์ม `8 / -4 / 15 / 2 / 1` + `vgs_check = -2` และ `vgs_check = +1` | `-2 V` → `2.000 mA` (Active); `+1 V` → ข้อความไทยว่าอยู่นอกขอบเขต + Q-point ยังแสดง | `-2`: การ์ด "ตรวจ Transfer ที่ VGS เดี่ยว" แสดง `2.000 mA`; `+1`: ขึ้น "VGS อยู่นอกขอบเขตแบบจำลอง..." และยังมีป้าย PASS ของ Q-point | **PASS** |
 
 ## 3. การแทนค่าด้วยมือ — Transfer (J3)
 
@@ -94,4 +95,4 @@ VDS = VDD − ID (RD + RS) = 15 − 2 mA × 3 kΩ = 9.000 V
 - `outputs/transfer_curve.png` — กราฟ 41 จุด จาก `VGS = −4 V` ถึง `0 V`
 - `outputs/transfer_curve_qpoint.png` — เส้น Shockley + เส้น Self-Bias + จุด Q ที่ `(−2 V, 2 mA)`
 - `outputs/transfer_curve_idss10.png` — รันซ้ำด้วย `IDSS = 10 mA` เพื่อยืนยันว่ากราฟเปลี่ยนตามอินพุตจริง
-- `tests/test_web.py` — 6 การทดสอบ HTTP (ฟอร์มโหลดได้, Q-point ถูก, VDD ต่ำขึ้น warning, VP บวกถูกปฏิเสธ, ช่องว่าง, ข้อความไม่ใช่ตัวเลข)
+- `tests/test_web.py` — 8 การทดสอบ HTTP (ฟอร์มโหลดได้, Q-point ถูก, VDD ต่ำขึ้น warning, VP บวกถูกปฏิเสธ, ช่องว่าง, ข้อความไม่ใช่ตัวเลข, ตรวจ VGS เดี่ยวถูกต้อง, VGS ติดบวกถูกปฏิเสธแต่ Q-point ยังแสดง)

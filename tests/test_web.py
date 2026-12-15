@@ -59,6 +59,16 @@ class WebAppTest(unittest.TestCase):
         body = self.post(rs_kohm="abc").get_data(as_text=True)
         self.assertIn("ต้องเป็นตัวเลข", body)
 
+    def test_vgs_check_returns_transfer_current(self) -> None:
+        body = self.post(vgs_check="-2").get_data(as_text=True)
+        self.assertIn("ตรวจ Transfer ที่ VGS เดี่ยว", body)
+        self.assertIn("2.000", body)
+
+    def test_vgs_above_zero_is_rejected_but_qpoint_still_shown(self) -> None:
+        body = self.post(vgs_check="1").get_data(as_text=True)
+        self.assertIn("อยู่นอกขอบเขตแบบจำลอง", body)
+        self.assertIn("PASS", body)
+
 
 if __name__ == "__main__":
     unittest.main()

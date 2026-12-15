@@ -20,7 +20,7 @@ from flask import Flask, render_template, request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from jfet_model import render_transfer_png, sweep_transfer  # noqa: E402
+from jfet_model import drain_current, render_transfer_png, sweep_transfer  # noqa: E402
 from self_bias import solve_qpoint  # noqa: E402
 
 app = Flask(__name__)
@@ -31,7 +31,10 @@ DEFAULTS: dict[str, str] = {
     "vdd_v": "15.0",
     "rd_kohm": "2.0",
     "rs_kohm": "1.0",
+    "vgs_check": "",
 }
+
+MAIN_FIELDS: tuple[str, ...] = ("idss_ma", "vp_v", "vdd_v", "rd_kohm", "rs_kohm")
 
 FIELD_LABELS: dict[str, str] = {
     "idss_ma": "IDSS (mA)",
@@ -79,6 +82,22 @@ def _format_rows(rows: list[dict[str, float | str]]) -> list[dict[str, str]]:
         for index, row in enumerate(rows)
         if index % TABLE_STRIDE == 0
     ]
+
+
+def _check_vgs(values: dict[str, float], vgs_v: float) -> tuple[dict[str, str] | None, str]:
+    """Evaluate one VGS with the transfer model; return (result, thai_error)."""
+    try:
+        id_a = drain_current(values["idss_ma"] / 1000.0, values["vp_v"], vgs_v)
+    except ValueError:
+        return None, (
+            "VGS อยู่นอกขอบเขตแบบจำลอง: ต้องอยู่ในช่วง VP ≤ VGS ≤ 0 "
+            "(ค่า VGS ที่ติดบวกใช้สมการ Shockley ของ Lab นี้ไม่ได้)"
+        )
+    return {
+        "vgs": f"{vgs_v:.2f}",
+        "id_ma": f"{id_a * 1000.0:.3f}",
+        "status": "Cutoff" if vgs_v <= values["vp_v"] else "Active",
+    }, ""
 
 
 def _build_result(values: dict[str, float]) -> dict[str, object]:
@@ -129,18 +148,30 @@ def index() -> str:
     form = dict(DEFAULTS)
     errors: list[str] = []
     result: dict[str, object] | None = None
+    vgs_result: dict[str, str] | None = None
+    vgs_error = ""
 
     if request.method == "POST":
         form = {field: request.form.get(field, "") for field in DEFAULTS}
         values: dict[str, float] = {}
-        for field in DEFAULTS:
+        for field in MAIN_FIELDS:
             parsed = _parse_number(field, form[field], errors)
             if parsed is not None:
                 values[field] = parsed
 
+        raw_vgs = form["vgs_check"].strip()
+        vgs_value: float | None = None
+        if raw_vgs:
+            try:
+                vgs_value = float(raw_vgs)
+            except ValueError:
+                vgs_error = "VGS ที่จะตรวจต้องเป็นตัวเลข เช่น -2 หรือ 0"
+
         if not errors:
             try:
                 result = _build_result(values)
+                if vgs_value is not None:
+                    vgs_result, vgs_error = _check_vgs(values, vgs_value)
             except ValueError as error:
                 errors.append(
                     ERROR_TH.get(str(error), f"คำนวณไม่ได้: {error}")
@@ -155,7 +186,8 @@ def index() -> str:
         form=form,
         errors=errors,
         result=result,
-        defaults=DEFAULTS,
+        vgs_result=vgs_result,
+        vgs_error=vgs_error,
     )
 
 
