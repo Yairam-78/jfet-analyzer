@@ -20,7 +20,9 @@
 | FR-04 | หา Q-point ของ self-bias จาก `VGS = −ID·RS` ร่วมกับ Shockley โดยเลือกรากในช่วง `VP ≤ VGS ≤ 0` | `vdd`, `rd`, `rs`, `idss`, `vp` | `IDQ`, `VGSQ`, `VDSQ` |
 | FR-05 | ตรวจ operating region ด้วยเงื่อนไข `VDS ≥ VGS − VP` และคืนสถานะ | ผลจาก FR-04 | `Saturation` หรือ `Warning: Ohmic Region` + เกณฑ์เทียบ |
 | FR-06 | แสดงผล Q-point เป็นข้อความที่มีหน่วยครบ และแสดงเกณฑ์ `VDSQ ≥ VGSQ − VP` คู่กันเสมอทั้งกรณีผ่านและไม่ผ่าน | ผลจาก FR-04, FR-05 | ข้อความบน stdout |
-| FR-07 | วาดกราฟ `ID (mA)` – `VGS (V)` พร้อมแกนและหน่วย และบันทึกเป็นไฟล์ PNG | ผลจาก FR-01, FR-04 | `outputs/transfer_curve.png` |
+| FR-07 | วาดกราฟ `ID (mA)` – `VGS (V)` พร้อมแกนและหน่วย และบันทึกเป็นไฟล์ PNG | ผลจาก FR-01 | `outputs/transfer_curve.png` |
+| FR-08 | แสดง Q-point บนกราฟ Transfer พร้อมเส้น Self-Bias load line (`ID = −VGS/RS`) เพื่อให้เห็นจุดตัดของสองสมการ | ผลจาก FR-01, FR-04 | `outputs/transfer_curve_qpoint.png` |
+| FR-09 | หน้าเว็บรับค่า 5 พารามิเตอร์ แล้วแสดง Q-point, เกณฑ์ตรวจ, คำเตือน และกราฟ โดยเรียกฟังก์ชันเดียวกับ CLI | ฟอร์ม HTML (mA, kΩ, V) | หน้า HTML + กราฟ PNG (data URI) |
 
 ## 3. Non-functional Requirements
 
@@ -30,6 +32,7 @@
 | NFR-02 | ค่าอินพุตผิดต้องไม่ถูกนำไปคำนวณต่อ ต้องแจ้งช่องที่ผิดและจบการทำงาน (exit code ≠ 0) | รันด้วย `--vp 4` แล้วต้องไม่พิมพ์ผลลัพธ์ตัวเลขใด ๆ ออกมา |
 | NFR-03 | รันซ้ำได้ผลเดิม ทำงานได้โดยไม่ต้องต่อ network และใช้เฉพาะ Python standard library + matplotlib | รันคำสั่งเดิม 2 ครั้งเทียบผล; ตรวจ import |
 | NFR-04 | ข้อความบน CLI เป็นภาษาอังกฤษ ASCII เพื่อไม่ให้เพี้ยนบน console codepage 874 | รันบน PowerShell แล้วอ่านได้ |
+| NFR-05 | ฟอร์มเว็บที่กรอกผิดต้องตอบ HTTP 200 พร้อมข้อความไทยที่ระบุช่องผิด ไม่ใช้ 400/500 และไม่แสดงผลลัพธ์ค้างไว้ | POST ค่าผิดแล้วตรวจ status code และการมี/ไม่มีส่วนผลลัพธ์ |
 
 ## 4. Acceptance Criteria
 
@@ -44,6 +47,9 @@
 | AC-07 | J6b — VGS นอกช่วง | `vgs = +1 V` | แจ้งว่าอยู่นอกขอบเขตแบบจำลอง ไม่ใช้สมการ Shockley ต่อ |
 | AC-08 | หน่วยและกราฟ | `--idss 8 --vp -4 --points 41` | ได้ `outputs/transfer_curve.png` ที่แกน X = VGS (V), แกน Y = ID (mA), มี 41 จุด ตั้งแต่ −4 ถึง 0 V |
 | AC-09 | รากที่ถูกต้อง | `rs = 10 kΩ` กับค่า J4 ที่เหลือ | `IDQ = 0.320 mA`, `VGSQ = −3.200 V` — ต้องไม่คืนราก `0.5 mA` ที่ให้ `VGS = −5 V` ซึ่งหลุดช่วง |
+| AC-10 | กราฟ Q-point + load line | `--vdd 15 --rd 2 --rs 1 --idss 8 --vp -4` ผ่าน `src/plot_qpoint.py` | ได้ `outputs/transfer_curve_qpoint.png` ที่มีจุด Q อยู่ที่ `(−2.000 V, 2.000 mA)` และเส้น Self-Bias ตัดกับเส้น Shockley ที่จุดเดียวกัน |
+| AC-11 | หน้าเว็บกรณีปกติ | POST `idss=8, vp=-4, vdd=15, rd=2, rs=1` | HTTP 200, แสดง `IDQ = 2.000 mA`, ป้าย `PASS`, และกราฟฝังในหน้า |
+| AC-12 | หน้าเว็บกรณีอินพุตผิด | POST `vp=+4` | HTTP 200, ข้อความไทย "VP ... ต้องติดลบ", และไม่มีส่วนผลลัพธ์ Q-point |
 
 > ⚠️ เติมโดย AI — โปรดตรวจ: AC-09 มาจากการวิเคราะห์ใน Step 2 (สมการ `50y² − 41y + 8 = 0`) ไม่ได้อยู่ในใบงาน ถ้าไม่ต้องการให้ตัดออกได้
 
@@ -88,6 +94,8 @@
 
 ```mermaid
 flowchart LR
+    W["Web form<br/>templates/index.html"] --> A2["app.py<br/>อ่านฟอร์ม + แปลงหน่วย → SI"]
+    A2 --> B
     A["CLI (argparse)<br/>mA, kΩ, V"] --> B["Validate<br/>range + sign"]
     B -->|ผิด| E["Error message<br/>ระบุช่อง<br/>exit 2"]
     B -->|ผ่าน| C["แปลงหน่วย → SI"]
@@ -98,6 +106,9 @@ flowchart LR
     F --> G
     G --> H["stdout<br/>ตาราง + เกณฑ์เทียบ"]
     D1 --> I["Plot<br/>outputs/transfer_curve.png"]
+    D1 --> K["plot_qpoint<br/>curve + load line + Q"]
+    F --> K
+    K --> L["outputs/transfer_curve_qpoint.png"]
     F -->|ไม่ผ่าน| J["WARNING<br/>Ohmic Region"]
     J --> H
 ```
@@ -108,9 +119,12 @@ flowchart LR
 |---|---|---|---|
 | `src/jfet_model.py` | `drain_current(idss, vp, vgs)` | SI ทั้งหมด | `id_a` หรือ raises `ValueError` |
 | `src/jfet_model.py` | `sweep_transfer(idss, vp, points)` | SI | `list[dict]` ตาม Output contract |
-| `src/jfet_model.py` | `plot_transfer(rows, path)` | ผลจาก `sweep_transfer` | เขียนไฟล์ PNG |
+| `src/jfet_model.py` | `plot_transfer(rows, path, qpoint=None, rs_ohm=None)` | ผลจาก `sweep_transfer` (+ Q-point ถ้ามี) | เขียนไฟล์ PNG |
 | `src/self_bias.py` | `solve_qpoint(vdd, rd, rs, idss, vp)` | SI | dict ตาม Output contract |
 | `src/self_bias.py` | `check_region(vdsq, vgsq, vp)` | SI | `(bool, vds_min_v)` |
+| `src/plot_qpoint.py` | — (composition only) | พารามิเตอร์วงจร | เรียกทั้งสองโมดูลแล้ววาดกราฟ Q-point |
+| `app.py` | `index()` | ฟอร์ม HTML | แปลงหน่วย → เรียกโมดูล → render (ไม่มีสมการ) |
+| `templates/index.html` | — (display only) | ค่าที่ `app.py` เตรียมไว้ | HTML |
 
 **เหตุผลการเลือกโครงสร้างนี้**
 
@@ -125,8 +139,9 @@ flowchart LR
 
 - AC analysis, ความถี่, Bode plot — ใบงานกำหนดขอบเขต DC
 - MOSFET, P-channel JFET — คนละแบบจำลอง
-- เว็บแอป / GUI — ไม่จำเป็นต่อการพิสูจน์ว่าคำนวณถูก
+- GUI แบบ desktop / mobile app — เว็บครอบคลุมการใช้งานแล้ว
 - การ fit ค่าจาก datasheet จริง — ใช้ค่าที่ผู้ใช้ป้อน
+- ระบบ login / ฐานข้อมูล — ไม่เกี่ยวกับการพิสูจน์ว่าคำนวณถูก
 
 ---
 
@@ -137,3 +152,7 @@ flowchart LR
 > เหตุผล: โครงสร้างแยก Transfer กับ Self-Bias ทำให้ตรวจผลกับสมการได้ทีละส่วน และการเก็บหน่วย SI ภายในโปรแกรมลดโอกาสผิดหน่วย ซึ่งเป็นความเสี่ยงที่ผมระบุไว้เองใน `ideas.md` (B5 ข้อ 2)
 >
 > ลงชื่อ: **Yairam-78** (เจ้าของโปรเจกต์)
+>
+> **อัปเดตแบบ 2026-12-15:** เพิ่ม FR-09 (หน้าเว็บ) และ NFR-05 ตามคำสั่งเจ้าของโปรเจกต์
+> โดยชั้นเว็บเรียกฟังก์ชันเดิมใน `src/` ทั้งหมด ไม่มีสมการใหม่และไม่คำนวณตัวเลขใน template
+> (หมายเหตุ: ใบงานไม่บังคับเว็บ — ส่วนนี้เป็นการเพิ่มขอบเขตโดยสมัครใจ)

@@ -9,9 +9,10 @@ leaves exactly one place where a unit mistake can happen.
 from __future__ import annotations
 
 import argparse
+import io
 import sys
 from pathlib import Path
-from typing import TypedDict
+from typing import BinaryIO, TypedDict
 
 import matplotlib
 
@@ -77,17 +78,55 @@ def plot_transfer(
     rows: list[TransferPoint],
     idss_a: float,
     vp_v: float,
-    output_path: Path,
+    output_path: Path | BinaryIO,
     vp_label: bool = True,
-) -> Path:
-    """Draw ID (mA) against VGS (V) and write it to ``output_path``."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    qpoint: dict[str, float] | None = None,
+    rs_ohm: float | None = None,
+) -> Path | BinaryIO:
+    """Draw ID (mA) against VGS (V) and write it to ``output_path``.
+
+    ``qpoint`` is optional: when the caller already solved a self-bias operating
+    point it is marked on the curve. ``rs_ohm`` draws the self-bias load line
+    (ID = -VGS / RS) so the intersection can be checked by eye against the
+    reported IDQ and VGSQ.
+    """
+    if isinstance(output_path, Path):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
     vgs_values = [row["vgs_v"] for row in rows]
     id_ma_values = [row["id_a"] * 1000.0 for row in rows]
 
     fig, axes = plt.subplots(figsize=(7.2, 4.6), dpi=140)
     axes.plot(vgs_values, id_ma_values, color="#07766e", linewidth=2.4, marker="o",
               markersize=3.2, label="Shockley model")
+
+    if rs_ohm is not None:
+        # ID = -VGS / RS is a straight line through the origin; drawing it makes
+        # the "two equations, one solution" idea visible instead of abstract.
+        line_vgs = [0.0, vp_v]
+        line_ma = [0.0, -vp_v / rs_ohm * 1000.0]
+        axes.plot(line_vgs, line_ma, color="#7a4b8f", linewidth=1.8, linestyle="--",
+                  label=f"Self-bias line (RS = {rs_ohm / 1000.0:g} kOhm)")
+
+    if qpoint is not None:
+        q_vgs = qpoint["vgsq_v"]
+        q_ma = qpoint["idq_a"] * 1000.0
+        axes.plot([q_vgs, q_vgs], [0.0, q_ma], color="#a65a2c", linewidth=1.0,
+                  linestyle=":", alpha=0.9)
+        axes.plot([min(vgs_values), q_vgs], [q_ma, q_ma], color="#a65a2c",
+                  linewidth=1.0, linestyle=":", alpha=0.9)
+        axes.plot([q_vgs], [q_ma], marker="o", markersize=9, color="#a65a2c",
+                  markeredgecolor="white", markeredgewidth=1.6, zorder=5,
+                  label="Q-point")
+        axes.annotate(
+            f"Q ({q_ma:.3f} mA, {q_vgs:.3f} V)",
+            xy=(q_vgs, q_ma),
+            xytext=(10, 14),
+            textcoords="offset points",
+            color="#815025",
+            fontsize=9.5,
+            fontweight="bold",
+        )
+
     axes.set_title("N-channel JFET Transfer Characteristic")
     axes.set_xlabel("V_GS (V)")
     axes.set_ylabel("I_D (mA)")
@@ -118,6 +157,19 @@ def plot_transfer(
     fig.savefig(output_path)
     plt.close(fig)
     return output_path
+
+
+def render_transfer_png(
+    rows: list[TransferPoint],
+    idss_a: float,
+    vp_v: float,
+    qpoint: dict[str, float] | None = None,
+    rs_ohm: float | None = None,
+) -> bytes:
+    """Return the same figure as ``plot_transfer`` but as PNG bytes for the web UI."""
+    buffer = io.BytesIO()
+    plot_transfer(rows, idss_a, vp_v, buffer, qpoint=qpoint, rs_ohm=rs_ohm)
+    return buffer.getvalue()
 
 
 def _print_single_point(row: TransferPoint) -> None:

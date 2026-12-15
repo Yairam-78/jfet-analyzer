@@ -19,6 +19,10 @@
 .\.venv\Scripts\python.exe src\self_bias.py --vdd 15 --rd 2 --rs 1 --idss 8 --vp -4
 .\.venv\Scripts\python.exe src\self_bias.py --vdd 6  --rd 2 --rs 1 --idss 8 --vp -4
 .\.venv\Scripts\python.exe src\self_bias.py --vdd 15 --rd 2 --rs 10 --idss 8 --vp -4
+
+# เว็บแอป + ชุดทดสอบ HTTP
+.\.venv\Scripts\python.exe app.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 ## 2. ตารางผลตรวจ
@@ -34,6 +38,9 @@
 | **J6b** VGS นอกช่วง | `VGS = +1 V` | ปฏิเสธ ไม่ใช้สมการต่อ | `Input error: vgs=1 V is outside the model: this lab covers vp <= vgs <= 0`, exit `2` | **PASS** |
 | **AC-09** กับดักรากที่ผิด | `VDD 15 V`, `RD 2 kΩ`, `RS 10 kΩ`, `IDSS 8 mA`, `VP −4 V` | `IDQ = 0.320 mA`, `VGSQ = −3.200 V`, `VDSQ = 11.160 V` | `IDQ 0.320 mA`, `VGSQ -3.200 V`, `VDSQ 11.160 V`, `PASS` | **PASS** |
 | **AC-08** กราฟ | `--points 41` | 41 จุด, แกน `V_GS (V)` / `I_D (mA)` | `points sampled : 41 (from -4 V to 0 V)`, ไฟล์ `outputs/transfer_curve.png` | **PASS** |
+| **AC-10** กราฟ Q-point | `src\plot_qpoint.py --vdd 15 --rd 2 --rs 1 --idss 8 --vp -4` | จุด Q ที่ `(−2.000 V, 2.000 mA)` และเส้น load line ตัดที่จุดเดียวกัน | `IDQ 2.000 mA`, `VGSQ -2.000 V`, ไฟล์ `outputs/transfer_curve_qpoint.png` ที่มีจุด Q ตรงตำแหน่งนั้น | **PASS** |
+| **AC-11** เว็บ กรณีปกติ | POST ฟอร์ม `8 / -4 / 15 / 2 / 1` | HTTP 200 + `IDQ 2.000 mA` + ป้าย PASS + กราฟ | ตรวจด้วย `tests/test_web.py` และเปิดเบราว์เซอร์: PASS badge, Q-point 2.000/−2.000/9.000, กราฟมีจุด Q | **PASS** |
+| **AC-12** เว็บ อินพุตผิด | POST ฟอร์ม `vp = +4` | HTTP 200 + ข้อความไทย "ต้องติดลบ" + ไม่มีผลลัพธ์ | HTTP 200, ข้อความ "VP ของ N-channel JFET ต้องติดลบ", ไม่มีส่วน Q-point | **PASS** |
 
 ## 3. การแทนค่าด้วยมือ — Transfer (J3)
 
@@ -85,4 +92,6 @@ VDS = VDD − ID (RD + RS) = 15 − 2 mA × 3 kΩ = 9.000 V
 ## 7. หลักฐานประกอบ
 
 - `outputs/transfer_curve.png` — กราฟ 41 จุด จาก `VGS = −4 V` ถึง `0 V`
+- `outputs/transfer_curve_qpoint.png` — เส้น Shockley + เส้น Self-Bias + จุด Q ที่ `(−2 V, 2 mA)`
 - `outputs/transfer_curve_idss10.png` — รันซ้ำด้วย `IDSS = 10 mA` เพื่อยืนยันว่ากราฟเปลี่ยนตามอินพุตจริง
+- `tests/test_web.py` — 6 การทดสอบ HTTP (ฟอร์มโหลดได้, Q-point ถูก, VDD ต่ำขึ้น warning, VP บวกถูกปฏิเสธ, ช่องว่าง, ข้อความไม่ใช่ตัวเลข)

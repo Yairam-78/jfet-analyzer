@@ -66,8 +66,25 @@ Region check : PASS  (VDSQ 9.000 V >= VGSQ - VP 2.000 V)
 Status       : Saturation
 ```
 
-### 4. กรณีที่แบบจำลองใช้ไม่ได้ (ต้องขึ้น Warning)
+### 4. กราฟที่แสดง Q-point บนเส้น Transfer
 
+```powershell
+.\.venv\Scripts\python.exe src\plot_qpoint.py --vdd 15 --rd 2 --rs 1 --idss 8 --vp -4
+```
+
+```
+IDQ  = 2.000 mA
+VGSQ = -2.000 V
+VDSQ = 9.000 V
+Status       : Saturation
+plot written : outputs\transfer_curve_qpoint.png
+```
+
+กราฟนี้วาดเส้น Self-Bias (`ID = −VGS/RS`) ทับบนเส้น Shockley และทำจุด Q ไว้ที่จุดตัด เพื่อให้เห็นด้วยตาว่า Q-point ที่รายงานมาจากไหน
+
+![Q-point on the transfer characteristic](outputs/transfer_curve_qpoint.png)
+
+### 5. กรณีที่แบบจำลองใช้ไม่ได้ (ต้องขึ้น Warning)
 ```powershell
 .\.venv\Scripts\python.exe src\self_bias.py --vdd 6 --rd 2 --rs 1 --idss 8 --vp -4
 ```
@@ -80,6 +97,22 @@ VDSQ = 0.000 V
 Region check : FAIL  (VDSQ 0.000 V < VGSQ - VP 2.000 V)
 Status       : WARNING: Ohmic Region
 WARNING: Ohmic Region -- these values come from the Shockley saturation model, ...
+```
+
+## Web UI
+
+```powershell
+.\.venv\Scripts\python.exe app.py
+```
+
+เปิด http://127.0.0.1:5000 — กรอก IDSS / VP / VDD / RD / RS แล้วกด **คำนวณ** จะได้ Q-point, เกณฑ์ตรวจบริเวณทำงาน, คำเตือน และกราฟที่มีจุด Q
+
+หน้าเว็บเรียกฟังก์ชันเดียวกับ CLI ทั้งหมด (`src/jfet_model.py`, `src/self_bias.py`) — ไม่มีสมการอยู่ใน `app.py` หรือ template
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 ## Units
@@ -113,15 +146,24 @@ ID = |VP|/RS  → VGS = VP  → ID_Shockley = 0      (ค่าคงเหล�
 
 ```
 jfet-analyzer/
+├── app.py                 # Flask: อ่านฟอร์ม → เรียกโมดูล → render
 ├── src/
 │   ├── jfet_model.py      # Transfer curve + plot
-│   └── self_bias.py       # Q-point solver + region check
+│   ├── self_bias.py       # Q-point solver + region check
+│   └── plot_qpoint.py     # รวมสองส่วน: กราฟ curve + load line + Q
+├── templates/
+│   └── index.html         # แสดงผลเท่านั้น ไม่คำนวณ
+├── static/
+│   └── style.css
+├── tests/
+│   └── test_web.py        # HTTP-level checks (unittest)
 ├── docs/
 │   ├── ideas.md           # ไอเดียก่อนใช้ AI + AI review
 │   ├── design.md          # Requirements, I/O contract, architecture
-│   └── validation.md      # 9 เคส: Expected vs Observed
+│   └── validation.md      # เคส: Expected vs Observed
 ├── outputs/
 │   ├── transfer_curve.png
+│   ├── transfer_curve_qpoint.png
 │   └── transfer_curve_idss10.png
 ├── AGENTS.md              # กติกาการแก้โค้ดในโปรเจกต์นี้
 └── requirements.txt
@@ -130,4 +172,4 @@ jfet-analyzer/
 ## Verification
 
 ผลตรวจทั้งหมดอยู่ใน [`docs/validation.md`](docs/validation.md) — รันซ้ำได้ด้วยคำสั่งในหัวข้อ 1 ของไฟล์นั้น
-สรุป: 9 เคส PASS (J1–J6, AC-08, AC-09) โดย Expected คำนวณด้วยมือก่อนรันโปรแกรม
+สรุป: 12 เคส PASS (J1–J6, AC-08 … AC-12) โดย Expected คำนวณด้วยมือก่อนรันโปรแกรม

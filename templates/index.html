@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JFET-analyzer · Transfer Curve &amp; Self-Bias</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="overline">ENG29 2121 · LAB 05</p>
+    <h1>JFET-analyzer</h1>
+    <p class="sub">คำนวณ Transfer Characteristic ตามสมการ Shockley และหา Q-point ของ DC Self-Bias
+      พร้อมตรวจว่าวงจรอยู่ในบริเวณอิ่มตัวหรือไม่</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <h2>ใส่ค่าพารามิเตอร์</h2>
+    <form method="post" action="{{ url_for('index') }}">
+      <div class="grid">
+        <label>IDSS (mA)
+          <input type="number" step="any" name="idss_ma" value="{{ form.idss_ma }}" required>
+        </label>
+        <label>VP (V) — ต้องติดลบ
+          <input type="number" step="any" name="vp_v" value="{{ form.vp_v }}" required>
+        </label>
+        <label>VDD (V)
+          <input type="number" step="any" name="vdd_v" value="{{ form.vdd_v }}" required>
+        </label>
+        <label>RD (kΩ)
+          <input type="number" step="any" name="rd_kohm" value="{{ form.rd_kohm }}" required>
+        </label>
+        <label>RS (kΩ)
+          <input type="number" step="any" name="rs_kohm" value="{{ form.rs_kohm }}" required>
+        </label>
+      </div>
+      <div class="actions">
+        <button type="submit">คำนวณ</button>
+        <a class="link" href="{{ url_for('index') }}">รีเซ็ตค่าเริ่มต้น</a>
+      </div>
+    </form>
+    {% if errors %}
+    <div class="alert error" role="alert">
+      <strong>ยังคำนวณไม่ได้</strong>
+      <ul>
+        {% for message in errors %}<li>{{ message }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </section>
+
+  {% if result %}
+  <section class="card">
+    <div class="headline">
+      <h2>จุดทำงาน Q</h2>
+      {% if result.is_saturation %}
+      <span class="badge pass">PASS · {{ result.status_th }}</span>
+      {% else %}
+      <span class="badge fail">FAIL · {{ result.status_th }}</span>
+      {% endif %}
+    </div>
+
+    <div class="values">
+      <div class="value">
+        <span class="label">IDQ</span>
+        <span class="number">{{ result.idq_ma }}</span>
+        <span class="unit">mA</span>
+      </div>
+      <div class="value">
+        <span class="label">VGSQ</span>
+        <span class="number">{{ result.vgsq_v }}</span>
+        <span class="unit">V</span>
+      </div>
+      <div class="value">
+        <span class="label">VDSQ</span>
+        <span class="number">{{ result.vdsq_v }}</span>
+        <span class="unit">V</span>
+      </div>
+    </div>
+
+    <p class="check {% if result.is_saturation %}ok{% else %}bad{% endif %}">
+      เงื่อนไขอิ่มตัว &nbsp;V<sub>DS</sub> ≥ V<sub>GS</sub> − V<sub>P</sub>&nbsp;
+      → {{ result.vdsq_v }} V {% if result.is_saturation %}≥{% else %}&lt;{% endif %} {{ result.vds_min_v }} V
+      {% if result.is_saturation %}✓{% else %}✗{% endif %}
+    </p>
+
+    {% for warning in result.warnings %}
+    <div class="alert warn">{{ warning }}</div>
+    {% endfor %}
+
+    <figure class="plot">
+      <img src="data:image/png;base64,{{ result.image }}"
+           alt="กราฟ Transfer Characteristic พร้อมจุด Q และเส้น Self-Bias">
+      <figcaption>เส้น Shockley (เขียว) ตัดกับเส้น Self-Bias (ม่วง) ที่จุด Q (ส้ม)</figcaption>
+    </figure>
+  </section>
+
+  <section class="card">
+    <h2>ค่าจาก Transfer Curve</h2>
+    <p class="hint">แสดงทุก ๆ 5 จุด จากทั้งหมด {{ result.points }} จุด (VGS = VP ถึง 0 V)</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>VGS (V)</th><th>ID (mA)</th><th>สถานะ</th></tr></thead>
+        <tbody>
+          {% for row in result.rows %}
+          <tr><td>{{ row.vgs }}</td><td>{{ row.id_ma }}</td><td>{{ row.status }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="card notes">
+    <h2>ขอบเขตของแบบจำลอง</h2>
+    <ul>
+      <li>N-channel JFET, แบบจำลอง Shockley, วิเคราะห์เฉพาะ DC</li>
+      <li>VP ต้องติดลบ; VGS ที่ยอมรับคือ <code>VP ≤ VGS ≤ 0</code></li>
+      <li>ผลจะถูกติดป้าย <strong>WARNING</strong> เมื่อ <code>VDS &lt; VGS − VP</code> เพราะสมการ Shockley ใช้ไม่ได้นอกบริเวณอิ่มตัว</li>
+      <li>หน่วยที่กรอกเป็น mA, kΩ, V — ภายในโปรแกรมคำนวณเป็น SI ทั้งหมด</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>JFET-analyzer · โปรเจกต์เดี่ยว Lab 05 · ค่าทั้งหมดคำนวณจาก <code>src/jfet_model.py</code> และ <code>src/self_bias.py</code></p>
+</footer>
+</body>
+</html>
