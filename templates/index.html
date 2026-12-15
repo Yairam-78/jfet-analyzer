@@ -36,9 +36,12 @@
         <label>RS (kΩ)
           <input type="number" step="any" name="rs_kohm" value="{{ form.rs_kohm }}" required>
         </label>
-        <label>ตรวจ VGS เดี่ยว (V) — ไม่บังคับ
-          <input type="number" step="any" name="vgs_check" value="{{ form.vgs_check }}" placeholder="เช่น -2">
-        </label>
+      </div>
+      <div class="optional">
+        <label for="vgs_check">ตรวจ Transfer ที่ VGS เดี่ยว (ไม่บังคับ)</label>
+        <input id="vgs_check" type="number" step="any" name="vgs_check"
+               value="{{ form.vgs_check }}" placeholder="เช่น -2 หรือ 0">
+        <p class="hint">ใส่ค่าเพื่อดู ID ที่ VGS หนึ่งค่า เช่น <code>-2</code> → 2 mA; ใส่ <code>1</code> เพื่อดูว่าค่าติดบวกถูกปฏิเสธ</p>
       </div>
       <div class="actions">
         <button type="submit">คำนวณ</button>

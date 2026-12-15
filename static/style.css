@@ -177,6 +177,12 @@ tbody tr:nth-child(even) td { background: #f9fbfd; }
 
 .hint { margin: -6px 0 12px; font-size: .86rem; color: var(--muted); }
 
+.optional { margin-top: 14px; max-width: 340px; }
+
+.optional .hint { margin: 5px 0 0; }
+
+.optional code { background: #eaf0f5; border-radius: 3px; padding: 1px 4px; }
+
 .notes ul { margin: 0; padding-left: 1.3em; font-size: .92rem; }
 
 .notes code { background: #eaf0f5; border-radius: 3px; padding: 1px 4px; }
