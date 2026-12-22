@@ -1,25 +1,90 @@
-# jfet-analyzer
+# FET Bias & Q-Point Analyzer (Lab 06)
 
-โปรแกรม Python สำหรับวิเคราะห์ **N-channel JFET** ตามแบบจำลอง Shockley (Lab 05 · ENG29 2121)
-คำนวณ **Transfer Characteristic** `ID(VGS)` และหา **Q-point ของ DC Self-Bias**
-พร้อมตรวจว่า JFET อยู่ในบริเวณอิ่มตัวจริงหรือไม่ ก่อนนำผลไปใช้
+โปรเจกต์ต่อยอดจาก Lab 5 (`jfet-analyzer`) สำหรับรายวิชา **ENG29 2121 Computer Programming for Electrical Engineers**  
+หัวข้อ **Lab 06: Engineering Requirements — FET Bias & Q-Point Analyzer**
 
-![Transfer characteristic](outputs/transfer_curve.png)
+โปรแกรมนี้วิเคราะห์ DC bias ของ N-channel FET 3 ตระกูล (**JFET, d-MOSFET, e-MOSFET**) ครอบคลุมกรณี **EE01–EE09** ตามใบงาน แล้วคำนวณจุดทำงาน `IDQ, VGSQ, VDSQ` พร้อมแรงดันโหนด `VG, VS, VD`, ตรวจเงื่อนไขโมเดล/Operating Region, และแสดงกราฟ:
 
-## Scope
+- **Transfer Characteristic + Bias Line** (แกน `VGS-ID`) เพื่อดูจุดตัด Q
+- **DC Drain Load Line** (แกน `VDS-ID`) พร้อมจุด Q
 
-- N-channel JFET หนึ่งตัว, แบบจำลอง Shockley, วิเคราะห์เฉพาะ DC
-- รับค่าจาก CLI แบบระบุหน่วยชัดเจน (mA, kΩ, V) — ภายในโปรแกรมคำนวณเป็น SI ทั้งหมด
-- ไม่รวม: AC analysis, MOSFET/P-JFET, GUI, การ fit ค่าจาก datasheet
+> ขอบเขต: N-channel DC bias analysis (ideal Shockley/square-law model) สำหรับการเรียนรู้เชิงวิศวกรรมอิเล็กทรอนิกส์ ไม่ใช่ AC small-signal analysis
+
+## Scope (EE01–EE09)
+
+| Case | Device | Bias | Required inputs |
+|---|---|---|---|
+| EE01 | JFET | Fixed Bias | VDD, RD, RS, VG(VGG), IDSS, VP |
+| EE02 | JFET | Self-Bias | VDD, RD, RS, IDSS, VP |
+| EE03 | JFET | Voltage-Divider Bias | VDD, RD, RS, R1, R2, IDSS, VP |
+| EE04 | d-MOSFET | Fixed Bias | VDD, RD, RS, VG(VGG), IDSS, VP |
+| EE05 | d-MOSFET | Self-Bias | VDD, RD, RS, IDSS, VP |
+| EE06 | d-MOSFET | Voltage-Divider Bias | VDD, RD, RS, R1, R2, IDSS, VP |
+| EE07 | e-MOSFET | Fixed Bias | VDD, RD, RS, VG(VGG), VT, K |
+| EE08 | e-MOSFET | Voltage-Divider Bias | VDD, RD, RS, R1, R2, VT, K |
+| EE09 | e-MOSFET | Drain-Feedback Bias | VDD, RD, RS, RG, VT, K |
+
+## Engineering Model
+
+### Device equations
+- **JFET / d-MOSFET (Shockley):** `ID = IDSS * (1 - VGS/VP)^2` (เมื่ออยู่ในช่วงโมเดล)
+  - ใช้ `VP = VGS(off) < 0` สำหรับ N-channel
+  - JFET: ไม่ยอมรับ `VGS > 0` (นอกขอบเขตโมเดลที่ใช้)
+  - d-MOSFET: อนุญาต `VGS` เป็นบวก/ศูนย์/ลบได้ตามแบบจำลอง depletion-mode
+- **e-MOSFET (square-law):** `ID = K * (VGS - VT)^2` เมื่อ `VGS > VT`
+  - `VGS <= VT` => **Cutoff** (`ID = 0`)
+
+### Bias relations
+- **Fixed Bias:** `VGS = VG - ID*RS` (source grounded เมื่อ `RS=0`)
+- **Self-Bias:** `VG = 0`, `VGS = -ID*RS`
+- **Voltage-Divider Bias:** `VG = VDD*R2/(R1+R2)`, `VGS = VG - ID*RS`
+- **Drain-Feedback Bias (e-MOSFET, IG≈0):** `VG ≈ VD = VDD - ID*RD`, `VGS = VG - ID*RS`
+
+### Circuit / region checks
+- `VS = ID*RS`
+- `VD = VDD - ID*RD`
+- `VDS = VDD - ID*(RD+RS)`
+- Saturation check: `VDS >= VGS - VP` (JFET/d-MOSFET), `VDS >= VGS - VT` (e-MOSFET)
+
+ถ้าไม่ผ่านเงื่อนไขโมเดล/region หรือไม่มีรากที่เป็นไปได้ ระบบจะแสดง **warning/cutoff** และไม่ยืนยันว่าเป็น Q-point ที่ใช้งานได้
+
+## Project Structure
+
+```text
+jfet-analyzer/
+├── app.py                  # Flask UI (รับ input, แปลงหน่วย, เรียก src/, render)
+├── src/
+│   ├── devices.py          # โมเดลอุปกรณ์ JFET/d-MOSFET/e-MOSFET
+│   ├── circuits.py         # นิยาม EE01–EE09, bias relations, node voltages
+│   ├── solver.py           # solver จุดตัด device+bias + physical root + warnings
+│   ├── fet_plot.py         # กราฟ Transfer/Bias และ DC Load Line
+│   ├── jfet_model.py       # (Lab 5 legacy API, ยังใช้ใน tests เดิม)
+│   ├── self_bias.py        # (Lab 5 legacy API)
+│   └── plot_qpoint.py      # (Lab 5 legacy CLI plot)
+├── templates/
+│   └── index.html          # Web UI (เลือกเคส, ฟอร์ม, ผลลัพธ์, กราฟ, schematic)
+├── static/
+│   └── style.css
+├── tests/
+│   ├── test_web.py         # Web tests (Lab 06)
+│   └── test_solver_cases.py# Solver reference cases EE01–EE09 + warnings
+├── docs/
+│   ├── validation_lab06.md # หลักฐานตรวจสอบ Lab 06
+│   ├── validation.md       # หลักฐาน Lab 05 เดิม
+│   ├── design.md           # design notes (Lab 05)
+│   └── ideas.md
+├── outputs/
+│   └── lab06/              # กราฟตัวอย่าง EE01–EE09 + sensitivity/warning
+└── requirements.txt
+```
 
 ## Requirements
 
-- Python 3.10 ขึ้นไป (พัฒนาบน 3.14.2)
-- matplotlib
+- Python 3.10+ (ทดสอบบน 3.14)
+- `matplotlib`
+- `Flask`
 
-> บนเครื่องที่พัฒนา **ไม่มีคำสั่ง `python` ใน PATH** ให้ใช้ `py` หรือเรียก `.venv\Scripts\python.exe` ตรง ๆ ตามตัวอย่างด้านล่าง
-
-## Install
+## Install (Windows PowerShell)
 
 ```powershell
 cd jfet-analyzer
@@ -27,89 +92,20 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-## Run
-
-### 1. Transfer Curve ทั้งเส้น (สร้างกราฟ)
-
-```powershell
-.\.venv\Scripts\python.exe src\jfet_model.py --idss 8 --vp -4 --points 41
-```
-
-### 2. Transfer ที่ VGS ค่าเดียว
-
-```powershell
-.\.venv\Scripts\python.exe src\jfet_model.py --idss 8 --vp -4 --vgs -2
-```
-
-```
-   VGS (V)    ID (mA)  status
-    -2.000      2.000  Active
-```
-
-### 3. Self-Bias Q-point
-
-```powershell
-.\.venv\Scripts\python.exe src\self_bias.py --vdd 15 --rd 2 --rs 1 --idss 8 --vp -4
-```
-
-```
-Self-bias Q-point (N-channel JFET, Shockley model)
-VDD = 15.000 V   RD = 2.000 kOhm   RS = 1.000 kOhm
-IDSS = 8.000 mA   VP = -4.000 V
-root search: bisection on ID in [0.000, 4.000] mA
-
-IDQ  = 2.000 mA
-VGSQ = -2.000 V
-VDSQ = 9.000 V
-
-Region check : PASS  (VDSQ 9.000 V >= VGSQ - VP 2.000 V)
-Status       : Saturation
-```
-
-### 4. กราฟที่แสดง Q-point บนเส้น Transfer
-
-```powershell
-.\.venv\Scripts\python.exe src\plot_qpoint.py --vdd 15 --rd 2 --rs 1 --idss 8 --vp -4
-```
-
-```
-IDQ  = 2.000 mA
-VGSQ = -2.000 V
-VDSQ = 9.000 V
-Status       : Saturation
-plot written : outputs\transfer_curve_qpoint.png
-```
-
-กราฟนี้วาดเส้น Self-Bias (`ID = −VGS/RS`) ทับบนเส้น Shockley และทำจุด Q ไว้ที่จุดตัด เพื่อให้เห็นด้วยตาว่า Q-point ที่รายงานมาจากไหน
-
-![Q-point on the transfer characteristic](outputs/transfer_curve_qpoint.png)
-
-### 5. กรณีที่แบบจำลองใช้ไม่ได้ (ต้องขึ้น Warning)
-```powershell
-.\.venv\Scripts\python.exe src\self_bias.py --vdd 6 --rd 2 --rs 1 --idss 8 --vp -4
-```
-
-```
-IDQ  = 2.000 mA
-VGSQ = -2.000 V
-VDSQ = 0.000 V
-
-Region check : FAIL  (VDSQ 0.000 V < VGSQ - VP 2.000 V)
-Status       : WARNING: Ohmic Region
-WARNING: Ohmic Region -- these values come from the Shockley saturation model, ...
-```
-
-## Web UI
+## Run Web App
 
 ```powershell
 .\.venv\Scripts\python.exe app.py
 ```
 
-เปิด http://127.0.0.1:5000 — กรอก IDSS / VP / VDD / RD / RS แล้วกด **คำนวณ** จะได้ Q-point, เกณฑ์ตรวจบริเวณทำงาน, คำเตือน และกราฟที่มีจุด Q
+เปิดเบราว์เซอร์ที่ `http://127.0.0.1:5000`
 
-ช่อง **"ตรวจ VGS เดี่ยว"** (ไม่บังคับ) ใช้ตรวจ Transfer ทีละจุดบนเว็บ — ใส่ `-2` จะได้ `2.000 mA`, ใส่ `1` จะขึ้นข้อความว่าอยู่นอกขอบเขตแบบจำลอง (เทียบเท่าเคส J1–J3 และ J6b ทาง CLI)
-
-หน้าเว็บเรียกฟังก์ชันเดียวกับ CLI ทั้งหมด (`src/jfet_model.py`, `src/self_bias.py`) — ไม่มีสมการอยู่ใน `app.py` หรือ template
+การใช้งาน:
+1. เลือกเคส `EE01–EE09`
+2. กรอกพารามิเตอร์ (หน่วยตามช่อง: V, kΩ, MΩ, mA, mA/V²)
+3. กด **คำนวณ Q-point**
+4. ดูผล `IDQ, VGSQ, VDSQ, VG, VS, VD`, สถานะ/คำเตือน, สมการที่ใช้, schematic และกราฟ 2 แบบ
+5. เปลี่ยนค่าแล้วคำนวณใหม่เพื่อทำ sensitivity study (เช่น RS, VG, VT, VDD)
 
 ## Tests
 
@@ -117,63 +113,39 @@ WARNING: Ohmic Region -- these values come from the Shockley saturation model, .
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-ชุดทดสอบมี 8 การทดสอบ HTTP ครอบคลุมฟอร์มโหลดได้, Q-point ปกติ, VDD ต่ำขึ้น warning, VP ติดบวกถูกปฏิเสธ, ช่องว่าง, ข้อความไม่ใช่ตัวเลข, ตรวจ VGS เดี่ยว และ VGS ติดบวก
+ชุดทดสอบครอบคลุม:
+- เคสอ้างอิง EE01–EE09 (solver)
+- กรณี cutoff (`VGS <= VT`)
+- กรณีไม่ผ่าน saturation (model warning)
+- Web form: โหลดหน้า, คำนวณเคสตัวอย่าง, กราฟแสดงผล, input invalid, warning/cutoff
 
-## Units
+## Validation / Evidence
 
-| ค่า | หน่วยที่กรอก | หน่วยภายใน (SI) |
-|---|---|---|
-| `--idss` | mA | A |
-| `--vp`, `--vgs`, `--vdd` | V | V |
-| `--rd`, `--rs` | kΩ | Ω |
+ดูรายละเอียดใน [`docs/validation_lab06.md`](docs/validation_lab06.md)
 
-ค่าที่แสดงบนหน้าจอเป็น **mA และ V** เสมอ — การแปลงหน่วยเกิดที่ขอบโปรแกรมเท่านั้น เพื่อไม่ให้เกิดการคูณ mA กับ Ω ปนกัน
+สรุปผลอ้างอิงที่ตรวจแล้ว:
+- EE02 JFET self-bias: `IDQ=2.000 mA, VGSQ=-2.000 V, VDSQ=9.000 V` (PASS)
+- EE03 JFET divider: `IDQ=4.127 mA, VGSQ=-1.127 V, VDSQ=6.746 V, VG=3.000 V` (PASS)
+- EE04 d-MOSFET fixed (`VGS=+1V`): `IDQ=12.500 mA, VDSQ=8.750 V` (PASS)
+- EE07 e-MOSFET fixed: `IDQ=4.000 mA, VGSQ=4.000 V, VDSQ=7.000 V` (PASS); `VG=1V < VT` => CUTOFF
+- EE08 e-MOSFET divider: `IDQ=2.000 mA, VGSQ=4.000 V, VDSQ=10.000 V` (PASS)
+- EE09 e-MOSFET drain feedback: `IDQ=4.000 mA, VGSQ=4.000 V, VDSQ=4.000 V` (PASS, physical root)
 
-## Model limits
+ไฟล์กราฟตัวอย่างอยู่ใน `outputs/lab06/`
 
-- `VP` ต้องติดลบ (N-channel) — ค่าอื่นถูกปฏิเสธพร้อมข้อความ
-- `VGS ≤ VP` → Cutoff (`ID = 0`), `VGS > 0` → นอกขอบเขตแบบจำลอง
-- ผล Q-point จะถูกทำเครื่องหมาย `WARNING: Ohmic Region` ถ้า `VDS < VGS − VP` — ตัวเลขยังแสดงให้เห็นสาเหตุ แต่ไม่ใช่ Q-point ที่ใช้ได้
+## Notes (defaults for EE01/EE05)
 
-## How the Q-point is solved
+ใบงานกำหนดให้เลือกค่าที่เหมาะสมสำหรับ EE01/EE05 ได้ โดยต้องอธิบายได้:
+- **EE01 (JFET fixed):** `VDD=16V, RD=2kΩ, RS=0, VG=-2V, IDSS=8mA, VP=-4V` -> ได้ Q ใน saturation ชัดเจน
+- **EE05 (d-MOSFET self):** `VDD=18V, RD=1.5kΩ, RS=0.8kΩ, IDSS=10mA, VP=-4V` -> ได้ Q ใน saturation ชัดเจน
 
-โปรแกรมไม่ได้แก้สมการกำลังสองแล้วเลือกรากทีหลัง แต่ค้นหากระแสในช่วงที่ฟิสิกส์ยอมรับโดยตรง:
+สามารถเปลี่ยนค่าใน UI เพื่อทดสอบกรณีอื่นได้
 
-```
-ID ∈ [0, |VP|/RS]        (เทียบเท่า VGS ∈ [VP, 0])
-ID = 0        → VGS = 0   → ID_Shockley = IDSS   (ค่าคงเหลือ > 0)
-ID = |VP|/RS  → VGS = VP  → ID_Shockley = 0      (ค่าคงเหลือ < 0)
-→ ฟังก์ชันลดลงตลอดช่วง จึงมีรากเดียวและเป็นรากที่ใช้ได้เสมอ
-```
+## Submission Checklist (Lab 06)
 
-## Project structure
-
-```
-jfet-analyzer/
-├── app.py                 # Flask: อ่านฟอร์ม → เรียกโมดูล → render
-├── src/
-│   ├── jfet_model.py      # Transfer curve + plot
-│   ├── self_bias.py       # Q-point solver + region check
-│   └── plot_qpoint.py     # รวมสองส่วน: กราฟ curve + load line + Q
-├── templates/
-│   └── index.html         # แสดงผลเท่านั้น ไม่คำนวณ
-├── static/
-│   └── style.css
-├── tests/
-│   └── test_web.py        # HTTP-level checks (unittest)
-├── docs/
-│   ├── ideas.md           # ไอเดียก่อนใช้ AI + AI review
-│   ├── design.md          # Requirements, I/O contract, architecture
-│   └── validation.md      # เคส: Expected vs Observed
-├── outputs/
-│   ├── transfer_curve.png
-│   ├── transfer_curve_qpoint.png
-│   └── transfer_curve_idss10.png
-├── AGENTS.md              # กติกาการแก้โค้ดในโปรเจกต์นี้
-└── requirements.txt
-```
-
-## Verification
-
-ผลตรวจทั้งหมดอยู่ใน [`docs/validation.md`](docs/validation.md) — รันซ้ำได้ด้วยคำสั่งในหัวข้อ 1 ของไฟล์นั้น
-สรุป: 13 เคส PASS (J1–J6, AC-08 … AC-13) โดย Expected คำนวณด้วยมือก่อนรันโปรแกรม
+- [x] เลือก/คำนวณเคส EE01–EE09 ได้
+- [x] แสดง `IDQ, VGSQ, VDSQ, VG, VS, VD` และสถานะ
+- [x] กราฟ Transfer+Bia s line และ DC Load Line พร้อม Q
+- [x] มี warning/cutoff และกรณี sensitivity
+- [x] มีชุดทดสอบและเอกสาร validation
+- [ ] แนบลิงก์ GitHub repo + หลักฐานหน้าจอการใช้งานจริงตอนส่งงาน

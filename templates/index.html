@@ -3,57 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JFET-analyzer · Transfer Curve &amp; Self-Bias</title>
+<title>Lab 06 · FET Bias & Q-Point Analyzer</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <header class="hero">
   <div class="wrap">
-    <p class="overline">ENG29 2121 · LAB 05</p>
-    <h1>JFET-analyzer</h1>
-    <p class="sub">คำนวณ Transfer Characteristic ตามสมการ Shockley และหา Q-point ของ DC Self-Bias
-      พร้อมตรวจว่าวงจรอยู่ในบริเวณอิ่มตัวหรือไม่</p>
+    <p class="overline">ENG29 2121 · LAB 06 · ENGINEERING ELECTRONICS</p>
+    <h1>FET Bias &amp; Q-Point Analyzer</h1>
+    <p class="sub">วิเคราะห์ DC bias ของ N-channel JFET, d-MOSFET, e-MOSFET (EE01–EE09) คำนวณจุด Q จากสมการอุปกรณ์ร่วมกับสมการไบอัส และแสดงกราฟ Transfer/Bias และ DC Load Line</p>
   </div>
 </header>
 
 <main class="wrap">
   <section class="card">
-    <h2>ใส่ค่าพารามิเตอร์</h2>
-    <form method="post" action="{{ url_for('index') }}">
+    <h2>เลือกวงจรและกำหนดพารามิเตอร์</h2>
+    <form method="post" action="{{ url_for('index') }}" id="calcForm">
       <div class="grid">
-        <label>IDSS (mA)
-          <input type="number" step="any" name="idss_ma" value="{{ form.idss_ma }}" required>
+        <label>กรณีศึกษา (EE01–EE09)
+          <select name="case_id" id="case_id">
+            {% for c in cases %}
+            <option value="{{ c.id }}" {% if c.id == selected_case %}selected{% endif %}>{{ c.id }} — {{ c.title }}</option>
+            {% endfor %}
+          </select>
         </label>
-        <label>VP (V) — ต้องติดลบ
-          <input type="number" step="any" name="vp_v" value="{{ form.vp_v }}" required>
+        <div>
+          <label>ชนิดอุปกรณ์ (ตามเคส)</label>
+          <input type="text" id="device_label" value="" readonly>
+          <p class="hint" id="case_desc"></p>
+        </div>
+        <div>
+          <label>วิธีไบอัส (ตามเคส)</label>
+          <input type="text" id="bias_label" value="" readonly>
+          <p class="hint">หน่วย: V, kΩ, MΩ, mA, mA/V² (คำนวณภายในเป็น SI)</p>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:14px">
+        <label data-field="vdd_v">VDD (V)
+          <input type="number" step="any" name="vdd_v" id="vdd_v" value="{{ form.vdd_v }}">
         </label>
-        <label>VDD (V)
-          <input type="number" step="any" name="vdd_v" value="{{ form.vdd_v }}" required>
+        <label data-field="rd_kohm">RD (kΩ)
+          <input type="number" step="any" name="rd_kohm" id="rd_kohm" value="{{ form.rd_kohm }}">
         </label>
-        <label>RD (kΩ)
-          <input type="number" step="any" name="rd_kohm" value="{{ form.rd_kohm }}" required>
+        <label data-field="rs_kohm">RS (kΩ)
+          <input type="number" step="any" name="rs_kohm" id="rs_kohm" value="{{ form.rs_kohm }}">
         </label>
-        <label>RS (kΩ)
-          <input type="number" step="any" name="rs_kohm" value="{{ form.rs_kohm }}" required>
+        <label data-field="r1_kohm">R1 (kΩ)
+          <input type="number" step="any" name="r1_kohm" id="r1_kohm" value="{{ form.r1_kohm }}">
+        </label>
+        <label data-field="r2_kohm">R2 (kΩ)
+          <input type="number" step="any" name="r2_kohm" id="r2_kohm" value="{{ form.r2_kohm }}">
+        </label>
+        <label data-field="rg_mohm">RG (MΩ)
+          <input type="number" step="any" name="rg_mohm" id="rg_mohm" value="{{ form.rg_mohm }}">
+        </label>
+        <label data-field="vg_v">VGG / VG (V)
+          <input type="number" step="any" name="vg_v" id="vg_v" value="{{ form.vg_v }}">
+        </label>
+        <label data-field="idss_ma">IDSS (mA)
+          <input type="number" step="any" name="idss_ma" id="idss_ma" value="{{ form.idss_ma }}">
+        </label>
+        <label data-field="vp_v">VP = VGS(off) (V)
+          <input type="number" step="any" name="vp_v" id="vp_v" value="{{ form.vp_v }}">
+        </label>
+        <label data-field="vt_v">VT (V)
+          <input type="number" step="any" name="vt_v" id="vt_v" value="{{ form.vt_v }}">
+        </label>
+        <label data-field="k_ma_per_v2">K (mA/V²)
+          <input type="number" step="any" name="k_ma_per_v2" id="k_ma_per_v2" value="{{ form.k_ma_per_v2 }}">
         </label>
       </div>
-      <div class="optional">
-        <label for="vgs_check">ตรวจ Transfer ที่ VGS เดี่ยว (ไม่บังคับ)</label>
-        <input id="vgs_check" type="number" step="any" name="vgs_check"
-               value="{{ form.vgs_check }}" placeholder="เช่น -2 หรือ 0">
-        <p class="hint">ใส่ค่าเพื่อดู ID ที่ VGS หนึ่งค่า เช่น <code>-2</code> → 2 mA; ใส่ <code>1</code> เพื่อดูว่าค่าติดบวกถูกปฏิเสธ</p>
-      </div>
+
       <div class="actions">
-        <button type="submit">คำนวณ</button>
-        <a class="link" href="{{ url_for('index') }}">รีเซ็ตค่าเริ่มต้น</a>
+        <button type="submit">คำนวณ Q-point</button>
+        <a class="link" href="{{ url_for('index') }}">รีเซ็ต</a>
+        <span class="small">เปลี่ยนค่าแล้วกดคำนวณใหม่เพื่อดูผลและกราฟที่อัปเดตตาม input ชุดเดียวกัน</span>
       </div>
     </form>
+
     {% if errors %}
     <div class="alert error" role="alert">
-      <strong>ยังคำนวณไม่ได้</strong>
-      <ul>
-        {% for message in errors %}<li>{{ message }}</li>{% endfor %}
-      </ul>
+      <strong>ตรวจสอบอินพุต</strong>
+      <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
     </div>
     {% endif %}
   </section>
@@ -61,104 +93,118 @@
   {% if result %}
   <section class="card">
     <div class="headline">
-      <h2>จุดทำงาน Q</h2>
-      {% if result.is_saturation %}
-      <span class="badge pass">PASS · {{ result.status_th }}</span>
-      {% else %}
-      <span class="badge fail">FAIL · {{ result.status_th }}</span>
-      {% endif %}
+      <div>
+        <h2>ผลลัพธ์ Q-point — {{ result.case_id }} {{ result.case_title }}</h2>
+        <p class="small">{{ result.device_label }} | {{ result.case_description }}</p>
+      </div>
+      <span class="badge {% if result.badge == 'PASS' %}pass{% elif result.badge == 'CUTOFF' %}cutoff{% else %}fail{% endif %}">{{ result.badge }} · {{ result.status_th }}</span>
     </div>
 
     <div class="values">
-      <div class="value">
-        <span class="label">IDQ</span>
-        <span class="number">{{ result.idq_ma }}</span>
-        <span class="unit">mA</span>
-      </div>
-      <div class="value">
-        <span class="label">VGSQ</span>
-        <span class="number">{{ result.vgsq_v }}</span>
-        <span class="unit">V</span>
-      </div>
-      <div class="value">
-        <span class="label">VDSQ</span>
-        <span class="number">{{ result.vdsq_v }}</span>
-        <span class="unit">V</span>
-      </div>
+      <div class="value"><span class="label">IDQ</span><span class="number">{{ result.idq_ma }}</span><span class="unit">mA</span></div>
+      <div class="value"><span class="label">VGSQ</span><span class="number">{{ result.vgsq_v }}</span><span class="unit">V</span></div>
+      <div class="value"><span class="label">VDSQ</span><span class="number">{{ result.vdsq_v }}</span><span class="unit">V</span></div>
+      <div class="value"><span class="label">VG</span><span class="number">{{ result.vg_v }}</span><span class="unit">V</span></div>
+      <div class="value"><span class="label">VS</span><span class="number">{{ result.vs_v }}</span><span class="unit">V</span></div>
+      <div class="value"><span class="label">VD</span><span class="number">{{ result.vd_v }}</span><span class="unit">V</span></div>
     </div>
 
-    <p class="check {% if result.is_saturation %}ok{% else %}bad{% endif %}">
-      เงื่อนไขอิ่มตัว &nbsp;V<sub>DS</sub> ≥ V<sub>GS</sub> − V<sub>P</sub>&nbsp;
-      → {{ result.vdsq_v }} V {% if result.is_saturation %}≥{% else %}&lt;{% endif %} {{ result.vds_min_v }} V
-      {% if result.is_saturation %}✓{% else %}✗{% endif %}
-    </p>
+    <div class="meta">
+      <div><b>เงื่อนไข region:</b> VDSQ = {{ result.vdsq_v }} V, ขอบเขตขั้นต่ำ = {{ result.vds_min_v }} V {% if result.is_saturation %}(ผ่าน){% else %}(ไม่ผ่าน){% endif %}</div>
+      <div><b>สถานะ:</b> {{ result.status }} {% if result.is_cutoff %}(Cutoff){% elif result.is_saturation %}(Saturation model){% else %}(Model/region warning){% endif %}</div>
+    </div>
 
-    {% for warning in result.warnings %}
-    <div class="alert warn">{{ warning }}</div>
-    {% endfor %}
-
-    <figure class="plot">
-      <img src="data:image/png;base64,{{ result.image }}"
-           alt="กราฟ Transfer Characteristic พร้อมจุด Q และเส้น Self-Bias">
-      <figcaption>เส้น Shockley (เขียว) ตัดกับเส้น Self-Bias (ม่วง) ที่จุด Q (ส้ม)</figcaption>
-    </figure>
-  </section>
-
-  {% if vgs_result or vgs_error %}
-  <section class="card">
-    <h2>ตรวจ Transfer ที่ VGS เดี่ยว</h2>
-    {% if vgs_error %}
-    <div class="alert error" role="alert">{{ vgs_error }}</div>
-    {% else %}
-    <div class="values">
-      <div class="value">
-        <span class="label">VGS</span>
-        <span class="number">{{ vgs_result.vgs }}</span>
-        <span class="unit">V</span>
-      </div>
-      <div class="value">
-        <span class="label">ID</span>
-        <span class="number">{{ vgs_result.id_ma }}</span>
-        <span class="unit">mA</span>
-      </div>
-      <div class="value">
-        <span class="label">สถานะ</span>
-        <span class="number">{{ vgs_result.status }}</span>
-      </div>
+    {% if result.warnings %}
+    <div class="alert warn">
+      <strong>คำเตือนทางวิศวกรรม</strong>
+      <ul class="warn-list">{% for w in result.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
     </div>
     {% endif %}
+
+    <div class="two-col" style="margin-top:14px">
+      <div>
+        <h3>สมการที่ใช้ (ตรงกับเคสที่เลือก)</h3>
+        <ul class="eq-list">{% for eq in result.equation_summary %}<li>{{ eq }}</li>{% endfor %}</ul>
+        {% if result.notes %}
+        <h3 style="margin-top:12px">หมายเหตุ</h3>
+        <ul class="eq-list">{% for n in result.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+      <div>
+        <h3>วงจรไบอัส (สัญลักษณ์ย่อ)</h3>
+        <div class="schematic">
+          {{ schematic_svg(selected_case)|safe }}
+        </div>
+        <p class="small">แผนภาพแสดงโครงสร้าง G/D/S และตำแหน่ง R ตามเคสที่เลือก (ไม่ใช่สเกล). ค่าแรงดัน/กระแสที่แสดงด้านบนเป็นผลจาก input ปัจจุบัน</p>
+      </div>
+    </div>
   </section>
-  {% endif %}
 
   <section class="card">
-    <h2>ค่าจาก Transfer Curve</h2>
-    <p class="hint">แสดงทุก ๆ 5 จุด จากทั้งหมด {{ result.points }} จุด (VGS = VP ถึง 0 V)</p>
-    <div class="scroll">
-      <table>
-        <thead><tr><th>VGS (V)</th><th>ID (mA)</th><th>สถานะ</th></tr></thead>
-        <tbody>
-          {% for row in result.rows %}
-          <tr><td>{{ row.vgs }}</td><td>{{ row.id_ma }}</td><td>{{ row.status }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <h2>กราฟทางวิศวกรรม</h2>
+    <div class="two-col">
+      <figure class="plot">
+        <img src="data:image/png;base64,{{ result.transfer_plot }}" alt="Transfer characteristic and bias line with Q-point">
+        <figcaption>กราฟ A: Transfer characteristic (ID-VGS) ตัดกับ Bias line ที่ Q-point ({{ result.vgsq_v }} V, {{ result.idq_ma }} mA)</figcaption>
+      </figure>
+      <figure class="plot">
+        <img src="data:image/png;base64,{{ result.load_plot }}" alt="DC drain load line with Q-point">
+        <figcaption>กราฟ B: DC Drain Load Line (ID-VDS) พร้อม Q-point ({{ result.vdsq_v }} V, {{ result.idq_ma }} mA) และเส้น VDS min</figcaption>
+      </figure>
     </div>
   </section>
   {% endif %}
 
   <section class="card notes">
-    <h2>ขอบเขตของแบบจำลอง</h2>
+    <h2>ขอบเขตและการตรวจสอบ</h2>
     <ul>
-      <li>N-channel JFET, แบบจำลอง Shockley, วิเคราะห์เฉพาะ DC</li>
-      <li>VP ต้องติดลบ; VGS ที่ยอมรับคือ <code>VP ≤ VGS ≤ 0</code></li>
-      <li>ผลจะถูกติดป้าย <strong>WARNING</strong> เมื่อ <code>VDS &lt; VGS − VP</code> เพราะสมการ Shockley ใช้ไม่ได้นอกบริเวณอิ่มตัว</li>
-      <li>หน่วยที่กรอกเป็น mA, kΩ, V — ภายในโปรแกรมคำนวณเป็น SI ทั้งหมด</li>
+      <li>รองรับ N-channel DC bias: JFET / d-MOSFET / e-MOSFET ครบ EE01–EE09 (Fixed, Self, Voltage Divider, Drain Feedback).</li>
+      <li>JFET/d-MOSFET ใช้ Shockley model; d-MOSFET อนุญาต VGS บวกได้ ส่วน JFET จะเตือน/ปฏิเสธเมื่อ VGS เกินขอบเขตแบบจำลอง.</li>
+      <li>e-MOSFET ใช้สมการกำลังสองเหนือ VT เท่านั้น; ถ้า VGS ≤ VT ระบบรายงาน Cutoff.</li>
+      <li>ทุกผลคำนวณ/กราฟสร้างจาก input ชุดเดียวกัน และจะอัปเดตเมื่อกดคำนวณใหม่.</li>
+      <li>หาก region ไม่ผ่านหรือไม่มีรากที่เป็นไปได้ ระบบจะไม่ยืนยันว่าเป็น Q-point ที่ใช้งานได้.</li>
     </ul>
   </section>
 </main>
 
 <footer class="wrap">
-  <p>JFET-analyzer · โปรเจกต์เดี่ยว Lab 05 · ค่าทั้งหมดคำนวณจาก <code>src/jfet_model.py</code> และ <code>src/self_bias.py</code></p>
+  <p>Lab 06 FET Bias &amp; Q-Point Analyzer — คำนวณด้วยโมดูลใน <code>src/</code> (devices/circuits/solver/plot) โดย Flask เป็นชั้นรับค่าและแสดงผลเท่านั้น.</p>
 </footer>
+
+<script>
+const CASE_DEFS = {{ case_defs|tojson }};
+const DEFAULTS = {{ defaults|tojson }};
+const FIELD_META = {{ field_meta|tojson }};
+const DEVICE_LABELS = {jfet:'N-channel JFET', dmosfet:'N-channel Depletion MOSFET', emosfet:'N-channel Enhancement MOSFET'};
+const BIAS_LABELS = {fixed:'Fixed Bias', self:'Self-Bias', voltage_divider:'Voltage-Divider Bias', feedback:'Drain-Feedback Bias'};
+
+function applyCase(caseId, loadDefaults) {
+  const def = CASE_DEFS[caseId];
+  if (!def) return;
+  document.getElementById('device_label').value = DEVICE_LABELS[def.device] || def.device;
+  document.getElementById('bias_label').value = BIAS_LABELS[def.bias] || def.bias;
+  document.getElementById('case_desc').textContent = def.title;
+  const req = new Set(def.required_fields);
+  document.querySelectorAll('[data-field]').forEach(el => {
+    const f = el.getAttribute('data-field');
+    const show = req.has(f);
+    el.style.display = show ? '' : 'none';
+    const input = el.querySelector('input');
+    if (input) {
+      input.disabled = !show;
+      if (loadDefaults) {
+        input.value = (DEFAULTS[caseId] && DEFAULTS[caseId][f] !== undefined) ? DEFAULTS[caseId][f] : '';
+      }
+    }
+  });
+}
+
+document.getElementById('case_id').addEventListener('change', function(e) {
+  applyCase(e.target.value, true);
+});
+
+// initialize on load (keep current values, only hide/show)
+applyCase(document.getElementById('case_id').value, false);
+</script>
 </body>
 </html>
