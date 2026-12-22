@@ -1,73 +1,80 @@
-"""HTTP-level checks for the Flask front end.
-
-Run from the project root:
-    python -m unittest discover -s tests -v
-"""
-
 import unittest
 
 from app import app
 
-VALID = {
-    "idss_ma": "8",
-    "vp_v": "-4",
-    "vdd_v": "15",
-    "rd_kohm": "2",
-    "rs_kohm": "1",
-}
-
 
 class WebAppTest(unittest.TestCase):
-    def setUp(self) -> None:
+    def setUp(self):
         self.client = app.test_client()
 
-    def post(self, **overrides: str):
-        data = dict(VALID)
+    def post_case(self, case_id, **overrides):
+        # defaults for common fields; case-specific defaults supplied by test
+        data = {"case_id": case_id}
         data.update(overrides)
         return self.client.post("/", data=data)
 
-    def test_form_loads(self) -> None:
-        response = self.client.get("/")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("IDSS", response.get_data(as_text=True))
+    def test_form_loads(self):
+        r = self.client.get("/")
+        body = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("FET Bias &amp; Q-Point Analyzer", body)
+        self.assertIn("EE01", body)
+        self.assertIn("EE09", body)
 
-    def test_valid_input_shows_qpoint_and_plot(self) -> None:
-        response = self.post()
-        body = response.get_data(as_text=True)
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("2.000", body)
-        self.assertIn("PASS", body)
-        self.assertIn("data:image/png;base64,", body)
+    def test_ee02_reference_case_shows_qpoint_and_plots(self):
+        r = self.post_case("EE02", vdd_v="15", rd_kohm="2", rs_kohm="1", idss_ma="8", vp_v="-4")
+        body = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("2.0000", body)  # IDQ
+        self.assertIn("-2.0000", body)  # VGSQ
+        self.assertIn("9.0000", body)   # VDSQ
+        self.assertIn("VALID_SATURATION", body)
+        self.assertEqual(body.count("data:image/png;base64,"), 2)
 
-    def test_low_vdd_reports_warning_instead_of_success(self) -> None:
-        body = self.post(vdd_v="6").get_data(as_text=True)
-        self.assertIn("FAIL", body)
-        self.assertIn("ไม่อยู่ในบริเวณอิ่มตัว", body)
+    def test_low_vdd_reports_not_saturation_warning(self):
+        r = self.post_case("EE02", vdd_v="6", rd_kohm="2", rs_kohm="1", idss_ma="8", vp_v="-4")
+        body = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("NOT_SATURATION", body)
+        self.assertIn("Saturation", body)
 
-    def test_positive_vp_is_rejected_with_thai_message(self) -> None:
-        response = self.post(vp_v="4")
-        body = response.get_data(as_text=True)
-        self.assertEqual(response.status_code, 200)
+    def test_invalid_positive_vp_is_rejected(self):
+        r = self.post_case("EE02", vdd_v="15", rd_kohm="2", rs_kohm="1", idss_ma="8", vp_v="4")
+        body = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
         self.assertIn("ต้องติดลบ", body)
-        self.assertNotIn("จุดทำงาน Q", body)
+        self.assertNotIn("VALID_SATURATION", body)
 
-    def test_empty_field_names_the_field(self) -> None:
-        body = self.post(idss_ma="").get_data(as_text=True)
-        self.assertIn("กรุณากรอก IDSS", body)
+    def test_empty_field_reports_name(self):
+        r = self.post_case("EE02", vdd_v="15", rd_kohm="", rs_kohm="1", idss_ma="8", vp_v="-4")
+        body = r.get_data(as_text=True)
+        self.assertIn("กรุณากรอก", body)
+        self.assertIn("RD", body)
 
-    def test_non_numeric_field_is_rejected(self) -> None:
-        body = self.post(rs_kohm="abc").get_data(as_text=True)
+    def test_non_numeric_field_is_rejected(self):
+        r = self.post_case("EE02", vdd_v="15", rd_kohm="2", rs_kohm="abc", idss_ma="8", vp_v="-4")
+        body = r.get_data(as_text=True)
         self.assertIn("ต้องเป็นตัวเลข", body)
 
-    def test_vgs_check_returns_transfer_current(self) -> None:
-        body = self.post(vgs_check="-2").get_data(as_text=True)
-        self.assertIn("ตรวจ Transfer ที่ VGS เดี่ยว", body)
-        self.assertIn("2.000", body)
+    def test_ee07_cutoff_warning(self):
+        r = self.post_case("EE07", vdd_v="15", rd_kohm="2", rs_kohm="0", vg_v="1", vt_v="2", k_ma_per_v2="1")
+        body = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("CUTOFF", body)
 
-    def test_vgs_above_zero_is_rejected_but_qpoint_still_shown(self) -> None:
-        body = self.post(vgs_check="1").get_data(as_text=True)
-        self.assertIn("อยู่นอกขอบเขตแบบจำลอง", body)
-        self.assertIn("PASS", body)
+    def test_ee09_feedback_case(self):
+        r = self.post_case("EE09", vdd_v="12", rd_kohm="2", rs_kohm="0", rg_mohm="10", vt_v="2", k_ma_per_v2="1")
+        body = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("4.0000", body)
+        self.assertIn("VALID_SATURATION", body)
+
+    def test_ee04_dmosfet_positive_vgs_supported(self):
+        r = self.post_case("EE04", vdd_v="15", rd_kohm="0.5", rs_kohm="0", vg_v="1", idss_ma="8", vp_v="-4")
+        body = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("12.5000", body)
+        self.assertIn("VALID_SATURATION", body)
 
 
 if __name__ == "__main__":
